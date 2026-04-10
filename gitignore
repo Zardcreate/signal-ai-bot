@@ -1,0 +1,13 @@
+# Environment variables — never commit these
+.env
+
+# Dependencies — reinstalled via npm install
+node_modules
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
