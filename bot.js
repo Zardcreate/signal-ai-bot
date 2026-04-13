@@ -89,16 +89,24 @@ async function generateImage(prompt, type) {
   fal.config({ credentials: process.env.FAL_API_KEY });
 
   const enhancedPrompt = type === "logo"
-    ? `Minimal modern logo mark for: ${prompt}. Clean geometric shapes, single color palette, dark background, no cryptocurrency coins or generic blockchain imagery, no fake URLs or social handles, no decorative text in corners, pure graphic design.`
-    : `Social media banner for: ${prompt}. Dark background, clean typography, modern design aesthetic, no cryptocurrency coins or Bitcoin imagery, no fake URLs or social media handles, no garbled text anywhere in the image, no decorative corner elements.`;
-
-  const model = type === "logo" ? "fal-ai/ideogram/v2" : "fal-ai/ideogram/v2";
+    ? `Minimal modern logo mark, flat 2D design, single color on dark background, clean geometric shapes, professional brand identity, no text unless specified, no cryptocurrency coins, no gradients, no glow effects, no 3D rendering, pure graphic design: ${prompt}`
+    : `Modern social media banner, flat 2D design, clean professional typography, solid background color, no neon effects, no lens flare, no cryptocurrency coins, no social media icons, no garbled text, no fake URLs, no decorative borders, contemporary brand design: ${prompt}`;
 
   const input = type === "logo"
-    ? { prompt: enhancedPrompt, aspect_ratio: "1:1", style_type: "Design" }
-    : { prompt: enhancedPrompt, aspect_ratio: "16:9", style_type: "Design" };
+    ? {
+        prompt: enhancedPrompt,
+        aspect_ratio: "1:1",
+        style_type: "Design",
+        magic_prompt_option: "OFF",
+      }
+    : {
+        prompt: enhancedPrompt,
+        aspect_ratio: "16:9",
+        style_type: "Design",
+        magic_prompt_option: "OFF",
+      };
 
-  const result = await fal.subscribe(model, { input });
+  const result = await fal.subscribe("fal-ai/ideogram/v3", { input });
   return result.data.images[0].url;
 }
 
