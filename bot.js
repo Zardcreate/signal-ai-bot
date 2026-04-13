@@ -89,8 +89,8 @@ async function generateImage(prompt, type) {
   fal.config({ credentials: process.env.FAL_API_KEY });
 
   const enhancedPrompt = type === "logo"
-    ? `Professional Web3 crypto logo design: ${prompt}. Minimal, clean, modern, vector illustration style, dark background, suitable for blockchain/DeFi brand. No text unless specified.`
-    : `Web3 social media banner for Twitter/X: ${prompt}. Dark background, neon accent colors, modern crypto aesthetic, cinematic quality, 16:9 format.`;
+    ? `Minimal modern logo mark for: ${prompt}. Clean geometric shapes, single color palette, dark background, no cryptocurrency coins or generic blockchain imagery, no fake URLs or social handles, no decorative text in corners, pure graphic design.`
+    : `Social media banner for: ${prompt}. Dark background, clean typography, modern design aesthetic, no cryptocurrency coins or Bitcoin imagery, no fake URLs or social media handles, no garbled text anywhere in the image, no decorative corner elements.`;
 
   const model = type === "logo" ? "fal-ai/ideogram/v2" : "fal-ai/ideogram/v2";
 
