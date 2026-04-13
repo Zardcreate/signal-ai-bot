@@ -92,25 +92,14 @@ async function generateImage(prompt, type) {
     ? `Professional Web3 crypto logo design: ${prompt}. Minimal, clean, modern, vector illustration style, dark background, suitable for blockchain/DeFi brand. No text unless specified.`
     : `Web3 social media banner for Twitter/X: ${prompt}. Dark background, neon accent colors, modern crypto aesthetic, cinematic quality, 16:9 format.`;
 
-  if (type === "logo") {
-    const result = await fal.subscribe("fal-ai/recraft/v3/text-to-image", {
-      input: {
-        prompt: enhancedPrompt,
-        image_size: "square_hd",
-        style: "vector_illustration",
-      },
-    });
-    return result.data.images[0].url;
-  } else {
-    const result = await fal.subscribe("fal-ai/ideogram/v2", {
-      input: {
-        prompt: enhancedPrompt,
-        aspect_ratio: "16:9",
-        style_type: "Design",
-      },
-    });
-    return result.data.images[0].url;
-  }
+  const model = type === "logo" ? "fal-ai/ideogram/v2" : "fal-ai/ideogram/v2";
+
+  const input = type === "logo"
+    ? { prompt: enhancedPrompt, aspect_ratio: "1:1", style_type: "Design" }
+    : { prompt: enhancedPrompt, aspect_ratio: "16:9", style_type: "Design" };
+
+  const result = await fal.subscribe(model, { input });
+  return result.data.images[0].url;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
