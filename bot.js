@@ -2,8 +2,6 @@ require("dotenv").config();
 const { Telegraf, Markup } = require("telegraf");
 const Anthropic = require("@anthropic-ai/sdk");
 const { TwitterApi } = require("twitter-api-v2");
-const { createClient } = require("@supabase/supabase-js");
-const express = require("express");
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 
@@ -13,76 +11,41 @@ const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_ANON_KEY
-);
+const twitter = new TwitterApi({
+  appKey: process.env.TWITTER_API_KEY,
+  appSecret: process.env.TWITTER_API_SECRET,
+  accessToken: process.env.TWITTER_ACCESS_TOKEN,
+  accessSecret: process.env.TWITTER_ACCESS_SECRET,
+});
 
-// ─── OAuth State Store ────────────────────────────────────────────────────────
-// Maps oauth_token → { telegramId, oauthTokenSecret }
-const oauthSessions = new Map();
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+const AUTHORIZED_USERS = (process.env.AUTHORIZED_USERS || "")
+  .split(",")
+  .map((u) => u.trim().toLowerCase())
+  .filter(Boolean);
+
+function isAuthorized(ctx) {
+  if (AUTHORIZED_USERS.length === 0) return true;
+  const username = ctx.from?.username?.toLowerCase();
+  return username && AUTHORIZED_USERS.includes(username);
+}
 
 // ─── Draft Store ──────────────────────────────────────────────────────────────
+
 const drafts = new Map();
 
 function makeDraftId() {
   return Math.random().toString(36).slice(2, 10);
 }
 
-// ─── Twitter App Client (for OAuth only) ─────────────────────────────────────
-const twitterApp = new TwitterApi({
-  appKey: process.env.TWITTER_API_KEY,
-  appSecret: process.env.TWITTER_API_SECRET,
-});
-
-// ─── DB Helpers ───────────────────────────────────────────────────────────────
-
-async function getUser(telegramId) {
-  const { data } = await supabase
-    .from("users")
-    .select("*")
-    .eq("telegram_id", telegramId)
-    .single();
-  return data;
-}
-
-async function getInvite(code) {
-  const { data } = await supabase
-    .from("invites")
-    .select("*")
-    .eq("code", code)
-    .eq("used", false)
-    .single();
-  return data;
-}
-
-async function markInviteUsed(code) {
-  await supabase.from("invites").update({ used: true }).eq("code", code);
-}
-
-async function saveUser(telegramId, accessToken, accessSecret, brandName, brandPrompt, inviteCode) {
-  await supabase.from("users").upsert({
-    telegram_id: telegramId,
-    twitter_access_token: accessToken,
-    twitter_access_secret: accessSecret,
-    brand_name: brandName,
-    brand_prompt: brandPrompt,
-    invite_code: inviteCode,
-    connected_at: new Date().toISOString(),
-  });
-}
-
-async function updateUserPrompt(telegramId, brandPrompt) {
-  await supabase
-    .from("users")
-    .update({ brand_prompt: brandPrompt })
-    .eq("telegram_id", telegramId);
-}
-
 // ─── Tweet Generation ─────────────────────────────────────────────────────────
 
-async function generateTweet(topic, brandPrompt) {
-  const systemPrompt = brandPrompt || `You are the voice of Niwa Studios, a Web3 motion design studio founded by Izu, a self-taught builder from Nigeria at the intersection of design, crypto, and AI.
+async function generateTweet(topic) {
+  const message = await anthropic.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 300,
+    system: `You are the voice of Niwa Studios, a Web3 motion design studio founded by Izu, a self-taught builder from Nigeria at the intersection of design, crypto, and AI.
 
 You write like a distilled blend of Dan Koe, Naval Ravikant, and Brian Armstrong. Study these real tweets from each writer and match the voice:
 
@@ -111,26 +74,49 @@ STYLE RULES:
 - No hashtags, no emojis, no em dashes
 - Max 280 characters
 - Read your last sentence — if it explains or concludes what came before, delete it
-- Return ONLY the tweet. One tweet. Nothing else.`;
-
-  const message = await anthropic.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 300,
-    system: systemPrompt,
+- Return ONLY the tweet. One tweet. Nothing else.`,
     messages: [{ role: "user", content: `Write a tweet about: ${topic}` }],
   });
 
   return message.content[0].text.trim();
 }
 
-async function postTweet(text, accessToken, accessSecret) {
-  const client = new TwitterApi({
-    appKey: process.env.TWITTER_API_KEY,
-    appSecret: process.env.TWITTER_API_SECRET,
-    accessToken,
-    accessSecret,
-  });
-  const { data } = await client.v2.tweet(text);
+// ─── Image Generation ─────────────────────────────────────────────────────────
+
+async function generateImage(prompt, type) {
+  const { fal } = require("@fal-ai/client");
+
+  fal.config({ credentials: process.env.FAL_API_KEY });
+
+  const enhancedPrompt = type === "logo"
+    ? `Professional Web3 crypto logo design: ${prompt}. Minimal, clean, modern, vector illustration style, dark background, suitable for blockchain/DeFi brand. No text unless specified.`
+    : `Web3 social media banner for Twitter/X: ${prompt}. Dark background, neon accent colors, modern crypto aesthetic, cinematic quality, 16:9 format.`;
+
+  if (type === "logo") {
+    const result = await fal.subscribe("fal-ai/recraft/v3/text-to-image", {
+      input: {
+        prompt: enhancedPrompt,
+        image_size: "square_hd",
+        style: "vector_illustration",
+      },
+    });
+    return result.data.images[0].url;
+  } else {
+    const result = await fal.subscribe("fal-ai/ideogram/v2", {
+      input: {
+        prompt: enhancedPrompt,
+        aspect_ratio: "16:9",
+        style_type: "Design",
+      },
+    });
+    return result.data.images[0].url;
+  }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+async function postTweet(text) {
+  const { data } = await twitter.v2.tweet(text);
   return data.id;
 }
 
@@ -150,71 +136,35 @@ function approvalButtons(draftId) {
   ]);
 }
 
+function imageButtons(draftId) {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback("✅ Keep it", `keepimg_${draftId}`),
+      Markup.button.callback("🔄 Regenerate", `regenimg_${draftId}`),
+      Markup.button.callback("🗑 Discard", `discardimg_${draftId}`),
+    ],
+  ]);
+}
+
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
 bot.command("start", (ctx) => {
   ctx.reply(
-    `⚡ *SIGNAL.AI*\n\nWelcome. To get started you need an invite code.\n\nCommands:\n/connect <invite_code> — link your Twitter account\n/post <text> — queue a tweet\n/generate <topic> — AI writes the tweet\n/status — check your connection\n/help — show this message`,
+    `⚡ *SIGNAL.AI is live*\n\nCommands:\n/post <text> — queue a tweet\n/generate <topic> — AI writes the tweet\n/banner <description> — generate a social media banner\n/logo <description> — generate a logo concept\n/help — show this message`,
     { parse_mode: "Markdown" }
   );
 });
 
 bot.command("help", (ctx) => {
   ctx.reply(
-    `⚡ *SIGNAL.AI Commands*\n\n/connect <code> — link your Twitter\n/post <text> — queue your own tweet\n/generate <topic> — AI-generated tweet\n/status — check your Twitter connection\n\nAll tweets go through an approval step before posting.`,
+    `⚡ *SIGNAL.AI Commands*\n\n/post <text> — queue your own tweet\n/generate <topic> — AI-generated tweet\n/banner <description> — social media banner\n/logo <description> — logo concept\n\nAll tweets go through approval before posting.`,
     { parse_mode: "Markdown" }
   );
-});
-
-// /status — check if user is connected
-bot.command("status", async (ctx) => {
-  const user = await getUser(ctx.from.id);
-  if (!user || !user.twitter_access_token) {
-    return ctx.reply("❌ Not connected. Use /connect <invite_code> to link your Twitter account.");
-  }
-  ctx.reply(
-    `✅ *Connected*\n\nBrand: ${user.brand_name || "Not set"}\nTwitter: linked\n\nYou can use /post and /generate.`,
-    { parse_mode: "Markdown" }
-  );
-});
-
-// /connect <invite_code> — start OAuth flow
-bot.command("connect", async (ctx) => {
-  const code = ctx.message.text.replace(/^\/connect\s*/i, "").trim();
-  if (!code) return ctx.reply("Usage: /connect <invite_code>");
-
-  const invite = await getInvite(code);
-  if (!invite) return ctx.reply("❌ Invalid or already used invite code.");
-
-  try {
-    const authLink = await twitterApp.generateAuthLink(
-      `${process.env.RAILWAY_PUBLIC_URL}/callback`,
-      { linkMode: "authorize" }
-    );
-
-    oauthSessions.set(authLink.oauth_token, {
-      telegramId: ctx.from.id,
-      oauthTokenSecret: authLink.oauth_token_secret,
-      brandName: invite.brand_name,
-      inviteCode: code,
-    });
-
-    await ctx.reply(
-      `🔗 *Connect your Twitter account*\n\nClick the link below to authorize SIGNAL.AI:\n\n${authLink.url}\n\nOnce you authorize, come back here — you'll be connected automatically.`,
-      { parse_mode: "Markdown" }
-    );
-  } catch (err) {
-    console.error("OAuth error:", err);
-    ctx.reply("❌ Failed to generate auth link. Try again.");
-  }
 });
 
 // /post <tweet text>
 bot.command("post", async (ctx) => {
-  const user = await getUser(ctx.from.id);
-  if (!user?.twitter_access_token) {
-    return ctx.reply("❌ Not connected. Use /connect <invite_code> first.");
-  }
+  if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const text = ctx.message.text.replace(/^\/post\s*/i, "").trim();
   if (!text) return ctx.reply("Usage: /post <your tweet text>");
@@ -228,7 +178,6 @@ bot.command("post", async (ctx) => {
   drafts.set(draftId, {
     text,
     chatId: ctx.chat.id,
-    telegramId: ctx.from.id,
     messageId: sent.message_id,
     awaitingEdit: false,
   });
@@ -236,10 +185,7 @@ bot.command("post", async (ctx) => {
 
 // /generate <topic>
 bot.command("generate", async (ctx) => {
-  const user = await getUser(ctx.from.id);
-  if (!user?.twitter_access_token) {
-    return ctx.reply("❌ Not connected. Use /connect <invite_code> first.");
-  }
+  if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const topic = ctx.message.text.replace(/^\/generate\s*/i, "").trim();
   if (!topic) return ctx.reply("Usage: /generate <topic or idea>");
@@ -247,7 +193,7 @@ bot.command("generate", async (ctx) => {
   const thinking = await ctx.reply("✍️ Writing your tweet...");
 
   try {
-    const tweetText = await generateTweet(topic, user.brand_prompt);
+    const tweetText = await generateTweet(topic);
     const draftId = makeDraftId();
 
     await ctx.telegram.editMessageText(
@@ -264,7 +210,6 @@ bot.command("generate", async (ctx) => {
     drafts.set(draftId, {
       text: tweetText,
       chatId: ctx.chat.id,
-      telegramId: ctx.from.id,
       messageId: thinking.message_id,
       awaitingEdit: false,
     });
@@ -279,22 +224,95 @@ bot.command("generate", async (ctx) => {
   }
 });
 
-// ─── Approval Actions ─────────────────────────────────────────────────────────
+// /banner <description>
+bot.command("banner", async (ctx) => {
+  if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
+
+  const prompt = ctx.message.text.replace(/^\/banner\s*/i, "").trim();
+  if (!prompt) return ctx.reply("Usage: /banner <description of the banner>");
+
+  const thinking = await ctx.reply("🎨 Generating your banner...");
+
+  try {
+    const imageUrl = await generateImage(prompt, "banner");
+    const draftId = makeDraftId();
+
+    await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
+    await ctx.replyWithPhoto(imageUrl, {
+      caption: `🖼 *Banner Draft*\n\n_${prompt}_`,
+      parse_mode: "Markdown",
+      ...imageButtons(draftId),
+    });
+
+    drafts.set(draftId, {
+      type: "image",
+      prompt,
+      imageType: "banner",
+      imageUrl,
+      chatId: ctx.chat.id,
+    });
+  } catch (err) {
+    console.error("Banner error:", err);
+    ctx.telegram.editMessageText(
+      ctx.chat.id,
+      thinking.message_id,
+      null,
+      "❌ Failed to generate banner. Try again."
+    );
+  }
+});
+
+// /logo <description>
+bot.command("logo", async (ctx) => {
+  if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
+
+  const prompt = ctx.message.text.replace(/^\/logo\s*/i, "").trim();
+  if (!prompt) return ctx.reply("Usage: /logo <description of the logo>");
+
+  const thinking = await ctx.reply("🎨 Generating your logo concept...");
+
+  try {
+    const imageUrl = await generateImage(prompt, "logo");
+    const draftId = makeDraftId();
+
+    await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
+    await ctx.replyWithPhoto(imageUrl, {
+      caption: `🖼 *Logo Concept*\n\n_${prompt}_`,
+      parse_mode: "Markdown",
+      ...imageButtons(draftId),
+    });
+
+    drafts.set(draftId, {
+      type: "image",
+      prompt,
+      imageType: "logo",
+      imageUrl,
+      chatId: ctx.chat.id,
+    });
+  } catch (err) {
+    console.error("Logo error:", err);
+    ctx.telegram.editMessageText(
+      ctx.chat.id,
+      thinking.message_id,
+      null,
+      "❌ Failed to generate logo. Try again."
+    );
+  }
+});
+
+// ─── Tweet Approval Actions ───────────────────────────────────────────────────
 
 bot.action(/^approve_(.+)$/, async (ctx) => {
   const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
   const draft = drafts.get(draftId);
   if (!draft) return ctx.answerCbQuery("Draft not found or already handled.");
-
-  const user = await getUser(draft.telegramId);
-  if (!user?.twitter_access_token) {
-    return ctx.answerCbQuery("❌ Twitter not connected.");
-  }
 
   ctx.answerCbQuery("Posting...");
 
   try {
-    const tweetId = await postTweet(draft.text, user.twitter_access_token, user.twitter_access_secret);
+    const tweetId = await postTweet(draft.text);
     drafts.delete(draftId);
 
     await ctx.editMessageText(
@@ -309,6 +327,8 @@ bot.action(/^approve_(.+)$/, async (ctx) => {
 
 bot.action(/^edit_(.+)$/, async (ctx) => {
   const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
   const draft = drafts.get(draftId);
   if (!draft) return ctx.answerCbQuery("Draft not found.");
 
@@ -326,15 +346,72 @@ bot.action(/^edit_(.+)$/, async (ctx) => {
 
 bot.action(/^discard_(.+)$/, async (ctx) => {
   const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
   drafts.delete(draftId);
   ctx.answerCbQuery("Discarded.");
-  await ctx.editMessageText("🗑 Draft discarded.", { parse_mode: "Markdown" });
+  await ctx.editMessageCaption
+    ? ctx.editMessageCaption("🗑 Discarded.")
+    : ctx.editMessageText("🗑 Draft discarded.");
+});
+
+// ─── Image Approval Actions ───────────────────────────────────────────────────
+
+bot.action(/^keepimg_(.+)$/, async (ctx) => {
+  const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
+  const draft = drafts.get(draftId);
+  if (!draft) return ctx.answerCbQuery("Draft not found.");
+
+  drafts.delete(draftId);
+  ctx.answerCbQuery("Saved ✅");
+  await ctx.editMessageCaption(`✅ *Saved!*\n\n_${draft.prompt}_`, {
+    parse_mode: "Markdown",
+  });
+});
+
+bot.action(/^regenimg_(.+)$/, async (ctx) => {
+  const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
+  const draft = drafts.get(draftId);
+  if (!draft) return ctx.answerCbQuery("Draft not found.");
+
+  ctx.answerCbQuery("Regenerating...");
+
+  try {
+    const imageUrl = await generateImage(draft.prompt, draft.imageType);
+    const newDraftId = makeDraftId();
+
+    draft.imageUrl = imageUrl;
+    drafts.delete(draftId);
+    drafts.set(newDraftId, { ...draft });
+
+    await ctx.editMessageMedia(
+      { type: "photo", media: imageUrl },
+      imageButtons(newDraftId)
+    );
+  } catch (err) {
+    console.error("Regen error:", err);
+    ctx.reply("❌ Failed to regenerate. Try again.");
+  }
+});
+
+bot.action(/^discardimg_(.+)$/, async (ctx) => {
+  const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
+  drafts.delete(draftId);
+  ctx.answerCbQuery("Discarded.");
+  await ctx.editMessageCaption("🗑 Discarded.", { parse_mode: "Markdown" });
 });
 
 // ─── Handle Edit Replies ──────────────────────────────────────────────────────
 
 bot.on("text", async (ctx) => {
   if (!ctx.message.reply_to_message) return;
+  if (!isAuthorized(ctx)) return;
 
   const awaitingDraft = [...drafts.entries()].find(
     ([, d]) => d.awaitingEdit && d.chatId === ctx.chat.id
@@ -355,65 +432,13 @@ bot.on("text", async (ctx) => {
   draft.messageId = sent.message_id;
 });
 
-// ─── OAuth Callback Server ────────────────────────────────────────────────────
-
-const app = express();
-
-app.get("/callback", async (req, res) => {
-  const { oauth_token, oauth_verifier } = req.query;
-
-  const session = oauthSessions.get(oauth_token);
-  if (!session) {
-    return res.send("❌ Session expired. Please try /connect again in Telegram.");
-  }
-
-  try {
-    const client = new TwitterApi({
-      appKey: process.env.TWITTER_API_KEY,
-      appSecret: process.env.TWITTER_API_SECRET,
-      accessToken: oauth_token,
-      accessSecret: session.oauthTokenSecret,
-    });
-
-    const { accessToken, accessSecret } = await client.login(oauth_verifier);
-
-    await saveUser(
-      session.telegramId,
-      accessToken,
-      accessSecret,
-      session.brandName,
-      null,
-      session.inviteCode
-    );
-
-    await markInviteUsed(session.inviteCode);
-    oauthSessions.delete(oauth_token);
-
-    await bot.telegram.sendMessage(
-      session.telegramId,
-      `✅ *Twitter connected!*\n\nBrand: ${session.brandName}\n\nYou can now use /post and /generate to create and publish tweets.`,
-      { parse_mode: "Markdown" }
-    );
-
-    res.send("✅ Connected! You can close this tab and return to Telegram.");
-  } catch (err) {
-    console.error("Callback error:", err);
-    res.send("❌ Connection failed. Please try /connect again in Telegram.");
-  }
-});
-
-app.get("/", (req, res) => res.send("SIGNAL.AI is running."));
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`OAuth server running on port ${PORT}`));
-
 // ─── Launch ───────────────────────────────────────────────────────────────────
 
 bot.launch().then(() => {
   console.log(`
-⚡ SIGNAL.AI Multi-User Bot running
-────────────────────────────────────
-Callback URL: ${process.env.RAILWAY_PUBLIC_URL}/callback
+⚡ SIGNAL.AI Bot running
+────────────────────────
+Authorized users: ${AUTHORIZED_USERS.length > 0 ? AUTHORIZED_USERS.join(", ") : "all (open)"}
   `);
 });
 
