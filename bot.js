@@ -102,7 +102,17 @@ async function generateImage(prompt, type) {
   });
 
   const imageData = response.data[0].b64_json;
-  const imageBuffer = Buffer.from(imageData, "base64");
+  let imageBuffer = Buffer.from(imageData, "base64");
+
+  // Crop banner to Twitter header ratio (3:1) — 1500x500
+  if (type === "banner") {
+    const sharp = require("sharp");
+    imageBuffer = await sharp(imageBuffer)
+      .resize(1500, 500, { fit: "cover", position: "center" })
+      .png()
+      .toBuffer();
+  }
+
   return imageBuffer;
 }
 
