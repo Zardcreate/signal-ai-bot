@@ -176,7 +176,11 @@ bot.command("post", async (ctx) => {
   if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const text = ctx.message.text.replace(/^\/post\s*/i, "").trim();
-  if (!text) return ctx.reply("Usage: /post <your tweet text>");
+  if (!text) {
+    return ctx.reply("Type your tweet:", {
+      reply_markup: { force_reply: true, selective: true },
+    });
+  }
 
   const draftId = makeDraftId();
   const sent = await ctx.reply(draftMessage(text), {
@@ -197,7 +201,11 @@ bot.command("generate", async (ctx) => {
   if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const topic = ctx.message.text.replace(/^\/generate\s*/i, "").trim();
-  if (!topic) return ctx.reply("Usage: /generate <topic or idea>");
+  if (!topic) {
+    return ctx.reply("What should I write a tweet about?", {
+      reply_markup: { force_reply: true, selective: true },
+    });
+  }
 
   const thinking = await ctx.reply("✍️ Writing your tweet...");
 
@@ -238,7 +246,11 @@ bot.command("banner", async (ctx) => {
   if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const prompt = ctx.message.text.replace(/^\/banner\s*/i, "").trim();
-  if (!prompt) return ctx.reply("Usage: /banner <description of the banner>");
+  if (!prompt) {
+    return ctx.reply("Describe the banner you want:", {
+      reply_markup: { force_reply: true, selective: true },
+    });
+  }
 
   const thinking = await ctx.reply("🎨 Generating your banner...");
 
@@ -276,7 +288,11 @@ bot.command("logo", async (ctx) => {
   if (!isAuthorized(ctx)) return ctx.reply("⛔ Not authorized.");
 
   const prompt = ctx.message.text.replace(/^\/logo\s*/i, "").trim();
-  if (!prompt) return ctx.reply("Usage: /logo <description of the logo>");
+  if (!prompt) {
+    return ctx.reply("Describe the logo concept you want:", {
+      reply_markup: { force_reply: true, selective: true },
+    });
+  }
 
   const thinking = await ctx.reply("🎨 Generating your logo concept...");
 
@@ -417,24 +433,82 @@ bot.action(/^discardimg_(.+)$/, async (ctx) => {
   await ctx.editMessageCaption("🗑 Discarded.", { parse_mode: "Markdown" });
 });
 
-// ─── Handle Edit Replies ──────────────────────────────────────────────────────
+// ─── Handle Replies ──────────────────────────────────────────────────────────
 
 bot.on("text", async (ctx) => {
   if (!ctx.message.reply_to_message) return;
   if (!isAuthorized(ctx)) return;
 
+  const replyText = ctx.message.reply_to_message.text || "";
+  const input = ctx.message.text.trim();
+
+  // Handle force reply prompts from empty commands
+  if (replyText === "What should I write a tweet about?") {
+    const thinking = await ctx.reply("✍️ Writing your tweet...");
+    try {
+      const tweetText = await generateTweet(input);
+      const draftId = makeDraftId();
+      await ctx.telegram.editMessageText(ctx.chat.id, thinking.message_id, null, draftMessage(tweetText), {
+        parse_mode: "Markdown",
+        ...approvalButtons(draftId),
+      });
+      drafts.set(draftId, { text: tweetText, chatId: ctx.chat.id, messageId: thinking.message_id, awaitingEdit: false });
+    } catch (err) {
+      ctx.reply("❌ Failed to generate tweet. Try again.");
+    }
+    return;
+  }
+
+  if (replyText === "Type your tweet:") {
+    const draftId = makeDraftId();
+    const sent = await ctx.reply(draftMessage(input), { parse_mode: "Markdown", ...approvalButtons(draftId) });
+    drafts.set(draftId, { text: input, chatId: ctx.chat.id, messageId: sent.message_id, awaitingEdit: false });
+    return;
+  }
+
+  if (replyText === "Describe the banner you want:") {
+    const thinking = await ctx.reply("🎨 Generating your banner...");
+    try {
+      const imageBuffer = await generateImage(input, "banner");
+      const draftId = makeDraftId();
+      await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
+      await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Banner Draft*
+
+_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId) });
+      drafts.set(draftId, { type: "image", prompt: input, imageType: "banner", imageBuffer, chatId: ctx.chat.id });
+    } catch (err) {
+      ctx.reply("❌ Failed to generate banner. Try again.");
+    }
+    return;
+  }
+
+  if (replyText === "Describe the logo concept you want:") {
+    const thinking = await ctx.reply("🎨 Generating your logo concept...");
+    try {
+      const imageBuffer = await generateImage(input, "logo");
+      const draftId = makeDraftId();
+      await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
+      await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Logo Concept*
+
+_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId) });
+      drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
+    } catch (err) {
+      ctx.reply("❌ Failed to generate logo. Try again.");
+    }
+    return;
+  }
+
+  // Handle tweet edit replies
   const awaitingDraft = [...drafts.entries()].find(
     ([, d]) => d.awaitingEdit && d.chatId === ctx.chat.id
   );
   if (!awaitingDraft) return;
 
   const [draftId, draft] = awaitingDraft;
-  const newText = ctx.message.text.trim();
-
-  draft.text = newText;
+  draft.text = input;
   draft.awaitingEdit = false;
 
-  const sent = await ctx.reply(draftMessage(newText), {
+  const sent = await ctx.reply(draftMessage(input), {
     parse_mode: "Markdown",
     ...approvalButtons(draftId),
   });
