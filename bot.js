@@ -98,7 +98,7 @@ async function generateImage(prompt, type) {
     prompt: enhancedPrompt,
     n: 1,
     size,
-    quality: "standard",
+    quality: "medium",
   });
 
   const imageData = response.data[0].b64_json;
