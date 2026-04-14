@@ -159,15 +159,14 @@ function imageButtons(draftId) {
 
 bot.command("start", (ctx) => {
   ctx.reply(
-    `⚡ *SIGNAL.AI is live*\n\nCommands:\n/post <text> — queue a tweet\n/generate <topic> — AI writes the tweet\n/banner <description> — generate a social media banner\n/logo <description> — generate a logo concept\n/help — show this message`,
+⚡ *Welcome to SIGNAL.AI*\n\nYour Web3 content and design assistant. Here's what I can do:\n\n✍️ *Tweets*\n/post — queue your own tweet\n/generate — let Signal write one for you\n\n🎨 *Graphics*\n/banner — create a social media banner\n/logo — generate a logo concept\n\nJust tap a command to get started. I'll ask you what you need.
     { parse_mode: "Markdown" }
   );
 });
 
 bot.command("help", (ctx) => {
   ctx.reply(
-    `⚡ *SIGNAL.AI Commands*\n\n/post <text> — queue your own tweet\n/generate <topic> — AI-generated tweet\n/banner <description> — social media banner\n/logo <description> — logo concept\n\nAll tweets go through approval before posting.`,
-    { parse_mode: "Markdown" }
+⚡ *SIGNAL.AI Commands*\n\n✍️ *Tweets*\n/post — queue your own tweet for approval\n/generate — Signal writes a tweet in your brand voice\n\n🎨 *Graphics*\n/banner — generate a social media banner\n/logo — generate a logo concept\n\n💡 *Tips*\n• All tweets go through an approval step before posting\n• Be specific with /generate for best results\n• Be descriptive with /banner and /logo for better output    { parse_mode: "Markdown" }
   );
 });
 
