@@ -89,7 +89,7 @@ async function generateImage(prompt, type) {
 
   const enhancedPrompt = type === "logo"
     ? `Flat 2D graphic design, clean geometric shapes, minimal brand mark, dark background, single accent color, no cryptocurrency coins, no gradients, no glow, no 3D, no fake text, no URLs, design only: ${prompt}`
-    : `Flat 2D graphic design, 16:9 horizontal format, bold typography, solid dark background, clean layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
+    : `Flat 2D graphic design, ultra-wide horizontal banner format, very wide and short composition, bold typography on left side, solid dark background, clean minimal layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
 
   const size = type === "logo" ? "1024x1024" : "1536x1024";
 
