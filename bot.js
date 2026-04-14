@@ -108,7 +108,7 @@ async function generateImage(prompt, type) {
   if (type === "banner") {
     const sharp = require("sharp");
     imageBuffer = await sharp(imageBuffer)
-      .resize(1500, 500, { fit: "cover", position: "center" })
+      .resize(1500, 500, { fit: "cover", position: "top" })
       .png()
       .toBuffer();
   }
