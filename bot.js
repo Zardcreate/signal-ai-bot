@@ -84,29 +84,41 @@ STYLE RULES:
 // ─── Image Generation ─────────────────────────────────────────────────────────
 
 async function generateImage(prompt, type) {
-  const { fal } = require("@fal-ai/client");
-
-  fal.config({ credentials: process.env.FAL_API_KEY });
+  const OpenAI = require("openai");
+  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   const enhancedPrompt = type === "logo"
-    ? `Minimal modern logo mark, flat 2D design, single color on dark background, clean geometric shapes, professional brand identity, no text unless specified, no cryptocurrency coins, no gradients, no glow effects, no 3D rendering, pure graphic design: ${prompt}`
-    : `Modern social media banner, flat 2D design, clean professional typography, solid background color, no neon effects, no lens flare, no cryptocurrency coins, no social media icons, no garbled text, no fake URLs, no decorative borders, contemporary brand design: ${prompt}`;
+    ? `Minimal modern logo mark, flat 2D graphic design, clean geometric shapes, professional brand identity, dark background, no cryptocurrency coins, no gradients, no glow effects, no 3D rendering, no fake text or URLs: ${prompt}`
+    : `Modern social media banner, flat 2D graphic design, clean bold typography, solid dark background, contemporary brand aesthetic, no neon effects, no lens flare, no cryptocurrency coins, no social media icons, no garbled text, no fake URLs, no decorative borders: ${prompt}`;
 
-  const input = type === "logo"
-    ? {
-        prompt: enhancedPrompt,
-        aspect_ratio: "1:1",
-        style_type: "Design",
-        magic_prompt_option: "OFF",
-      }
-    : {
-        prompt: enhancedPrompt,
-        aspect_ratio: "16:9",
-        style_type: "Design",
-        magic_prompt_option: "OFF",
-      };
+  const size = type === "logo" ? "1024x1024" : "1792x1024";
 
-  const result = await fal.subscribe("fal-ai/ideogram/v3", { input });
+  const response = await openai.images.generate({
+    model: "gpt-image-1",
+    prompt: enhancedPrompt,
+    n: 1,
+    size,
+    quality: "standard",
+  });
+
+  const imageData = response.data[0].b64_json;
+  const imageBuffer = Buffer.from(imageData, "base64");
+  return imageBuffer;
+}
+
+async function generateMockup(prompt) {
+  const { fal } = require("@fal-ai/client");
+  fal.config({ credentials: process.env.FAL_API_KEY });
+
+  const enhancedPrompt = `Photorealistic product mockup: ${prompt}. Professional photography style, clean background, high quality render.`;
+
+  const result = await fal.subscribe("fal-ai/flux/dev", {
+    input: {
+      prompt: enhancedPrompt,
+      image_size: "landscape_16_9",
+      num_inference_steps: 28,
+    },
+  });
   return result.data.images[0].url;
 }
 
@@ -231,11 +243,11 @@ bot.command("banner", async (ctx) => {
   const thinking = await ctx.reply("🎨 Generating your banner...");
 
   try {
-    const imageUrl = await generateImage(prompt, "banner");
+    const imageBuffer = await generateImage(prompt, "banner");
     const draftId = makeDraftId();
 
     await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
-    await ctx.replyWithPhoto(imageUrl, {
+    await ctx.replyWithPhoto({ source: imageBuffer }, {
       caption: `🖼 *Banner Draft*\n\n_${prompt}_`,
       parse_mode: "Markdown",
       ...imageButtons(draftId),
@@ -245,7 +257,7 @@ bot.command("banner", async (ctx) => {
       type: "image",
       prompt,
       imageType: "banner",
-      imageUrl,
+      imageBuffer,
       chatId: ctx.chat.id,
     });
   } catch (err) {
@@ -269,11 +281,11 @@ bot.command("logo", async (ctx) => {
   const thinking = await ctx.reply("🎨 Generating your logo concept...");
 
   try {
-    const imageUrl = await generateImage(prompt, "logo");
+    const imageBuffer = await generateImage(prompt, "logo");
     const draftId = makeDraftId();
 
     await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
-    await ctx.replyWithPhoto(imageUrl, {
+    await ctx.replyWithPhoto({ source: imageBuffer }, {
       caption: `🖼 *Logo Concept*\n\n_${prompt}_`,
       parse_mode: "Markdown",
       ...imageButtons(draftId),
@@ -283,7 +295,7 @@ bot.command("logo", async (ctx) => {
       type: "image",
       prompt,
       imageType: "logo",
-      imageUrl,
+      imageBuffer,
       chatId: ctx.chat.id,
     });
   } catch (err) {
@@ -378,17 +390,18 @@ bot.action(/^regenimg_(.+)$/, async (ctx) => {
   ctx.answerCbQuery("Regenerating...");
 
   try {
-    const imageUrl = await generateImage(draft.prompt, draft.imageType);
+    const imageBuffer = await generateImage(draft.prompt, draft.imageType);
     const newDraftId = makeDraftId();
 
-    draft.imageUrl = imageUrl;
+    draft.imageBuffer = imageBuffer;
     drafts.delete(draftId);
     drafts.set(newDraftId, { ...draft });
 
-    await ctx.editMessageMedia(
-      { type: "photo", media: imageUrl },
-      imageButtons(newDraftId)
-    );
+    await ctx.replyWithPhoto({ source: imageBuffer }, {
+      caption: `🖼 *Regenerated*\n\n_${draft.prompt}_`,
+      parse_mode: "Markdown",
+      ...imageButtons(newDraftId),
+    });
   } catch (err) {
     console.error("Regen error:", err);
     ctx.reply("❌ Failed to regenerate. Try again.");
