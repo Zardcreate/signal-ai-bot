@@ -91,7 +91,7 @@ async function generateImage(prompt, type) {
     ? `Flat 2D graphic design, clean geometric shapes, minimal brand mark, dark background, single accent color, no cryptocurrency coins, no gradients, no glow, no 3D, no fake text, no URLs, design only: ${prompt}`
     : `Flat 2D graphic design, 16:9 horizontal format, bold typography, solid dark background, clean layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
 
-  const size = type === "logo" ? "1024x1024" : "1792x1024";
+  const size = type === "logo" ? "1024x1024" : "1536x1024";
 
   const response = await openai.images.generate({
     model: "gpt-image-1",
