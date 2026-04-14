@@ -129,6 +129,18 @@ async function postTweet(text) {
   return data.id;
 }
 
+async function setTwitterAvatar(imageBuffer) {
+  const base64Image = imageBuffer.toString("base64");
+  const client = twitter.readWrite;
+  await client.v1.updateAccountProfileImage(base64Image);
+}
+
+async function setTwitterBanner(imageBuffer) {
+  const base64Image = imageBuffer.toString("base64");
+  const client = twitter.readWrite;
+  await client.v1.updateAccountProfileBanner(base64Image);
+}
+
 function draftMessage(text) {
   const charCount = text.length;
   const bar = charCount <= 280 ? "🟢" : "🔴";
@@ -145,10 +157,17 @@ function approvalButtons(draftId) {
   ]);
 }
 
-function imageButtons(draftId) {
+function imageButtons(draftId, imageType) {
+  const twitterBtn = imageType === "logo"
+    ? Markup.button.callback("🐦 Set as avatar", `setavatar_${draftId}`)
+    : Markup.button.callback("🖼 Set as header", `setheader_${draftId}`);
+
   return Markup.inlineKeyboard([
     [
       Markup.button.callback("✅ Keep it", `keepimg_${draftId}`),
+      twitterBtn,
+    ],
+    [
       Markup.button.callback("🔄 Regenerate", `regenimg_${draftId}`),
       Markup.button.callback("🗑 Discard", `discardimg_${draftId}`),
     ],
@@ -262,7 +281,7 @@ bot.command("banner", async (ctx) => {
     await ctx.replyWithPhoto({ source: imageBuffer }, {
       caption: `🖼 *Banner Draft*\n\n_${prompt}_`,
       parse_mode: "Markdown",
-      ...imageButtons(draftId),
+      ...imageButtons(draftId, "banner"),
     });
 
     drafts.set(draftId, {
@@ -304,7 +323,7 @@ bot.command("logo", async (ctx) => {
     await ctx.replyWithPhoto({ source: imageBuffer }, {
       caption: `🖼 *Logo Concept*\n\n_${prompt}_`,
       parse_mode: "Markdown",
-      ...imageButtons(draftId),
+      ...imageButtons(draftId, "logo"),
     });
 
     drafts.set(draftId, {
@@ -381,6 +400,52 @@ bot.action(/^discard_(.+)$/, async (ctx) => {
 });
 
 // ─── Image Approval Actions ───────────────────────────────────────────────────
+
+bot.action(/^setavatar_(.+)$/, async (ctx) => {
+  const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
+  const draft = drafts.get(draftId);
+  if (!draft) return ctx.answerCbQuery("Draft not found.");
+
+  ctx.answerCbQuery("Setting as Twitter avatar...");
+
+  try {
+    await setTwitterAvatar(draft.imageBuffer);
+    drafts.delete(draftId);
+    await ctx.editMessageCaption(`✅ *Avatar updated on Twitter!*
+
+_${draft.prompt}_`, {
+      parse_mode: "Markdown",
+    });
+  } catch (err) {
+    console.error("Avatar error:", err);
+    ctx.reply("❌ Failed to update avatar: " + err.message);
+  }
+});
+
+bot.action(/^setheader_(.+)$/, async (ctx) => {
+  const draftId = ctx.match[1];
+  if (!isAuthorized(ctx)) return ctx.answerCbQuery("⛔ Not authorized.");
+
+  const draft = drafts.get(draftId);
+  if (!draft) return ctx.answerCbQuery("Draft not found.");
+
+  ctx.answerCbQuery("Setting as Twitter header...");
+
+  try {
+    await setTwitterBanner(draft.imageBuffer);
+    drafts.delete(draftId);
+    await ctx.editMessageCaption(`✅ *Header updated on Twitter!*
+
+_${draft.prompt}_`, {
+      parse_mode: "Markdown",
+    });
+  } catch (err) {
+    console.error("Header error:", err);
+    ctx.reply("❌ Failed to update header: " + err.message);
+  }
+});
 
 bot.action(/^keepimg_(.+)$/, async (ctx) => {
   const draftId = ctx.match[1];
@@ -474,7 +539,7 @@ bot.on("text", async (ctx) => {
       await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
       await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Banner Draft*
 
-_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId) });
+_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
       drafts.set(draftId, { type: "image", prompt: input, imageType: "banner", imageBuffer, chatId: ctx.chat.id });
     } catch (err) {
       ctx.reply("❌ Failed to generate banner. Try again.");
@@ -490,7 +555,7 @@ _${input}_`, parse_mode: "Markdown", ...imageButtons(draftId) });
       await ctx.telegram.deleteMessage(ctx.chat.id, thinking.message_id);
       await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Logo Concept*
 
-_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId) });
+_${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
       drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
     } catch (err) {
       ctx.reply("❌ Failed to generate logo. Try again.");
