@@ -88,8 +88,8 @@ async function generateImage(prompt, type) {
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   const enhancedPrompt = type === "logo"
-    ? `Minimal modern logo mark, flat 2D graphic design, clean geometric shapes, professional brand identity, dark background, no cryptocurrency coins, no gradients, no glow effects, no 3D rendering, no fake text or URLs: ${prompt}`
-    : `Modern social media banner, flat 2D graphic design, clean bold typography, solid dark background, contemporary brand aesthetic, no neon effects, no lens flare, no cryptocurrency coins, no social media icons, no garbled text, no fake URLs, no decorative borders: ${prompt}`;
+    ? `Flat 2D graphic design, clean geometric shapes, minimal brand mark, dark background, single accent color, no cryptocurrency coins, no gradients, no glow, no 3D, no fake text, no URLs, design only: ${prompt}`
+    : `Flat 2D graphic design, 16:9 horizontal format, bold typography, solid dark background, clean layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
 
   const size = type === "logo" ? "1024x1024" : "1792x1024";
 
