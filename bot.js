@@ -106,25 +106,16 @@ async function generateImage(prompt, type) {
 
   const size = type === "logo" ? "1024x1024" : "1536x1024";
 
-  const refs = type === "logo" ? LOGO_REFS : BANNER_REFS;
-
-  const response = await openai.responses.create({
+  const response = await openai.images.generate({
     model: "gpt-image-1",
-    input: [
-      {
-        role: "user",
-        content: [
-          ...refs,
-          { type: "input_text", text: "Using these images as style references, generate a new image. " + enhancedPrompt },
-        ],
-      },
-    ],
-    tools: [{ type: "image_generation", size, quality: "medium" }],
+    prompt: enhancedPrompt,
+    size,
+    quality: "medium",
+    n: 1,
+    response_format: "b64_json",
   });
 
-  const imageData = response.output
-    .find(o => o.type === "image_generation_call")
-    ?.result;
+  const imageData = response.data[0]?.b64_json;
   if (!imageData) throw new Error("No image returned");
   let imageBuffer = Buffer.from(imageData, "base64");
 
@@ -590,8 +581,7 @@ _${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
       await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Logo Concept*
 
 _${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
-
-drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
+      drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
     } catch (err) {
       ctx.reply("❌ Failed to generate logo. Try again.");
     }
