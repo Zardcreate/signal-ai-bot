@@ -102,7 +102,7 @@ async function generateImage(prompt, type) {
 
   const enhancedPrompt = type === "logo"
     ? `Flat 2D graphic design, clean geometric shapes, minimal brand mark, dark background, single accent color, no cryptocurrency coins, no gradients, no glow, no 3D, no fake text, no URLs, design only: ${prompt}`
-    : `Flat 2D graphic design, Twitter profile header banner, ultra-wide horizontal format 3:1 ratio, center all design elements vertically and horizontally in the image, keep the bottom-left quarter empty for profile picture overlay, solid dark background, clean minimal layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, no coin icons, no dollar signs, no cryptocurrency symbols, no 3D effects, design only: ${prompt}`;
+    : `Twitter header banner, 3:1 ultra-wide format. Design rules: pure black or near-black background (#0a0a0a or #0d1117), high-contrast white bold wordmark in the center-right area, single accent color (teal, electric blue, or brand-specified color), clean sans-serif typography only (Inter, Helvetica, or similar), generous negative space, NO white backgrounds, NO light backgrounds, NO gray backgrounds, NO gradient backgrounds, NO coin icons, NO dollar signs, NO cryptocurrency symbols, NO 3D effects, NO borders, NO frames, NO circuit board patterns, NO generic lettermarks in circles, NO low-contrast text, bottom-left quadrant must stay empty for profile picture. The text should be large, bold, and highly legible. Modern editorial design aesthetic. Brand: ${prompt}`;
 
   const size = type === "logo" ? "1024x1024" : "1536x1024";
 
