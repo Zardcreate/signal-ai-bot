@@ -119,12 +119,12 @@ async function generateImage(prompt, type) {
         ],
       },
     ],
-    output: [{ type: "image", size, quality: "medium" }],
+    tools: [{ type: "image_generation", size, quality: "medium" }],
   });
 
   const imageData = response.output
-    .find(o => o.type === "image")
-    ?.image?.data;
+    .find(o => o.type === "image_generation_call")
+    ?.result;
   if (!imageData) throw new Error("No image returned");
   let imageBuffer = Buffer.from(imageData, "base64");
 
