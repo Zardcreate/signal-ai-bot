@@ -590,7 +590,8 @@ _${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
       await ctx.replyWithPhoto({ source: imageBuffer }, { caption: `🖼 *Logo Concept*
 
 _${input}_`, parse_mode: "Markdown", ...imageButtons(draftId, "banner") });
-      drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
+
+drafts.set(draftId, { type: "image", prompt: input, imageType: "logo", imageBuffer, chatId: ctx.chat.id });
     } catch (err) {
       ctx.reply("❌ Failed to generate logo. Try again.");
     }
