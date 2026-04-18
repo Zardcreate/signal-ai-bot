@@ -102,7 +102,7 @@ async function generateImage(prompt, type) {
 
   const enhancedPrompt = type === "logo"
     ? `Flat 2D graphic design, clean geometric shapes, minimal brand mark, dark background, single accent color, no cryptocurrency coins, no gradients, no glow, no 3D, no fake text, no URLs, design only: ${prompt}`
-    : `Flat 2D graphic design, Twitter profile header banner, ultra-wide horizontal format 3:1 ratio, keep bottom-left quarter completely empty for profile picture overlay, place all text and design elements in the center or right side, top area, solid dark background, clean minimal layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
+    : `Flat 2D graphic design, Twitter profile header banner, ultra-wide horizontal format 3:1 ratio, center all design elements vertically and horizontally in the image, keep the bottom-left quarter empty for profile picture overlay, solid dark background, clean minimal layout, no decorative borders, no circuit patterns, no neon outlines, no social media icons, no extra text beyond what is specified, design only: ${prompt}`;
 
   const size = type === "logo" ? "1024x1024" : "1536x1024";
 
@@ -130,7 +130,7 @@ async function generateImage(prompt, type) {
   if (type === "banner") {
     const sharp = require("sharp");
     imageBuffer = await sharp(imageBuffer)
-      .resize(1500, 500, { fit: "cover", position: "top" })
+      .resize(1500, 500, { fit: "cover", position: "center" })
       .png()
       .toBuffer();
   }
