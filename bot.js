@@ -112,12 +112,19 @@ async function generateImage(prompt, type) {
     size,
     quality: "medium",
     n: 1,
-    response_format: "b64_json",
   });
 
-  const imageData = response.data[0]?.b64_json;
-  if (!imageData) throw new Error("No image returned");
-  let imageBuffer = Buffer.from(imageData, "base64");
+  const imageData = response.data[0]?.b64_json || null;
+  if (!imageData && !response.data[0]?.url) throw new Error("No image returned");
+  let imageBuffer;
+  if (imageData) {
+    imageBuffer = Buffer.from(imageData, "base64");
+  } else {
+    const fetch = require("node-fetch");
+    const imgRes = await fetch(response.data[0].url);
+    imageBuffer = Buffer.from(await imgRes.arrayBuffer());
+  }
+
 
   // Crop banner to Twitter header ratio (3:1) — 1500x500
   if (type === "banner") {
